@@ -20,7 +20,7 @@ MESH_FIXED = (10,6)
 
 #return (R, L, rekentijd) voor een bepaalde discretisatie
 def run(nx, ny, quad_order):
-    t0 = time.perf_counter() #hoogst mogelijke tijdsreolutie voor korte tijdsduren
+    t0 = time.perf_counter() #hoogst mogelijke tijdsresolutie voor korte tijdsduren
     res, _ = compute_rl(W_UM, T_UM, H_UM, [FREQ], nx=nx, ny=ny, quad_order=quad_order)
     return res.R[0], res.L[0], time.perf_counter()-t0
 
