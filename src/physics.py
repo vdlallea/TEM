@@ -1,7 +1,6 @@
-#Hulpfuncties voor studie deel 4b
-#Berekenen skindepth en r_dc op basis van gekozen parameters
+#Hulpfuncties voor studie deel b: skindepth, gelijkstroomweerstand en de freq waarbij skindepth gegeven lengte krijgt
 import numpy as np
-from .solver import SIGMA_CU,MU0
+from .solver import SIGMA_CU, MU0
 
 def skin_depth(f, sigma : float= SIGMA_CU):
     """Berekening skindepth in meter
