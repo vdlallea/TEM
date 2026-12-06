@@ -298,6 +298,22 @@ def refinement_check(cases=(("w", 10.0), ("t", 10.0)), factor=1.5, f=F_HIGH):
         (a0, b0, R0, L0, t_0), (a1, b1, R1, L1, t_1) = out
         print(f"{name}={v:g} | {a0}x{b0} -> {a1}x{b1} | R {R0:.1f} -> {R1:.1f} ({abs(R1 - R0) / R1:.2%}) | "
               f"L {L0 * 1e9:.2f} -> {L1 * 1e9:.2f} ({abs(L1 - L0) / L1:.2%}) | {t_0:.0f} s + {t_1:.0f} s")
+
+def square_mesh_check(freq=1e11, meshes=((24, 16), (24, 12), (32, 16), (30, 15), (30, 18), (40, 20))):
+    """
+    Test of cellen met nx/ny ~ w/t (= 2) beter zijn dan de huidige verhouding (1,5)
+    R, L, rekentijd en cellen in delta bij één frequentie (standaard 100 GHz)
+    """
+    d = skin_depth(freq)
+    for nx, ny in meshes:
+        t0 = time.time()
+        res, mesh = compute_rl(W, T, H, [freq], nx=nx, ny=ny)
+        dt = time.time() - t0
+        c_x, c_y = cells_in_delta(mesh, d)
+        print(f"nx={nx:2d} ny={ny:2d} nx/ny={nx / ny:4.2f} N={nx * ny:4d} | "
+              f"R={res.R[0]:8.1f} Ohm/m | L={res.L[0] * 1e9:7.2f} nH/m | "
+              f"cellen in delta {c_x}/{c_y} | {dt:.1f} s")
+
         
 if __name__ == "__main__":
     # Een geschikte mesh vinden
@@ -314,8 +330,10 @@ if __name__ == "__main__":
     # Geometriesweep uitvoeren
     #out = geometry_sweep()
     # Geometriesweep plotten
-    #plot_geometry_sweep(out)
+    # plot_geometry_sweep(out)
     # Stroomdichtheids geometriesweep
     #current_density_geometry()
     # Refinement check
-    refinement_check()
+    #refinement_check()
+    # Square mesh check
+    square_mesh_check()
