@@ -11,6 +11,7 @@ from src.plotting import plot_current_density
 from src.reference import l_external_reference
 from matplotlib.ticker import ScalarFormatter, NullFormatter
 from matplotlib.colors import LogNorm
+from matplotlib.ticker import ScalarFormatter, NullFormatter, FuncFormatter
 
 # Referentiegeometrie in micrometer
 W, T, H = 4.0, 2.0, 3.0
@@ -35,6 +36,8 @@ GEO_VALUES = (1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0)   # [um]
 F_LOW, F_HIGH = 1e6, 1e11
 # Mesh wordt per geometrie gekozen zodat er minstens 3 cellen in skindepth liggen
 MIN_CELLS = 3
+# Geometrieën voor de J-kaarten: uiterste waarden + referentie per parameter
+J_GEO = {"w": (1.0, 4.0, 10.0), "t": (1.0, 2.0, 10.0), "h": (1.0, 3.0, 10.0)}
 
 def mesh_check(freqs=(1e9, 1e11), meshes=((8, 6), (16, 12), (24, 16), (30, 18), (36, 22), (40, 28))):
     """
@@ -259,7 +262,78 @@ def plot_geometry_sweep(out, path="results/b_geometry.png"):
     fig.savefig(path, dpi=200)
     plt.show()
 
+def current_density_geometry(f=F_HIGH, values=J_GEO, path="results/b_current_geometry.png"):
+    """|J_z|/J_DC bij frequentie f voor uiterste en referentiewaarden van w, t en h.
+    Mesh per geometrie via choose_mesh; vaste kleurschaal 1/30 ... 30 (log, grijs = uniform)."""
+    cases = []
+    print(f"f = {f:.0e} Hz, delta = {skin_depth(f) / UM:.3f} um")
+    print(f"{'param':>5} {'waarde':>6} | {'mesh':>7} | max/JDC  min/JDC | onder/boven")
+    for name, vals in values.items():
+        for v in vals:
+            geo = {"w": W, "t": T, "h": H}
+            geo[name] = v
+            nx, ny, _, _, ok = choose_mesh(geo["w"], geo["t"], geo["h"], f)
+            mesh = make_mesh(geo["w"], geo["t"], geo["h"], nx=nx, ny=ny)
+            res = solve_rl(mesh, assemble_inductance_matrix(mesh), [f])
+            J_dc = 1.0 / (geo["w"] * UM * geo["t"] * UM)
+            Jn = np.abs(res.J[0]) / J_dc
+            grid = Jn.reshape(mesh.nx, mesh.ny)            # index k = i*ny + j
+            a = mesh.alpha.reshape(mesh.nx, mesh.ny)
+            bottom = np.sum(grid[:, 0] * a[:, 0]) / np.sum(a[:, 0])    # grondvlakzijde
+            top = np.sum(grid[:, -1] * a[:, -1]) / np.sum(a[:, -1])
+            print(f"{name:>5} {v:6.1f} | {nx:2d}x{ny:2d}{'' if ok else '(!)'} | "
+                  f"{Jn.max():8.2f} {Jn.min():8.3f} | {bottom / top:6.2f}")
+            cases.append((name, v, mesh, Jn, geo["h"]))
 
+    lim = 30.0   # vaste schaal: extreme minima (t = 10 um) verzadigen donkerblauw
+    fig, axes = plt.subplots(3, 3, figsize=(12, 8), constrained_layout=True)
+    for ax, (name, v, mesh, Jn, h) in zip(axes.ravel(), cases):
+        pcm = ax.pcolormesh(mesh.xe / UM, (mesh.ye - h * UM) / UM,
+                            Jn.reshape(mesh.nx, mesh.ny).T, shading="flat",
+                            cmap="coolwarm", norm=LogNorm(vmin=1 / lim, vmax=lim))
+        ax.set_aspect("equal")
+        ax.set_title(f"{name} = {v:g} µm", fontsize=9)
+        ax.set_xlabel("x [µm]")
+        ax.set_ylabel("y − h [µm]")
+    cbar = fig.colorbar(pcm, ax=axes.ravel().tolist(), label=r"$|J_z| / J_{DC}$")
+    cbar.set_ticks([0.1, 0.3, 1, 3, 10, 30])
+    cbar.ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
+    cbar.ax.minorticks_off()
+    Path(path).parent.mkdir(exist_ok=True)
+    fig.savefig(path, dpi=200)
+    plt.show()
+
+def refinement_check(cases=(("w", 10.0), ("t", 10.0)), factor=1.5, f=F_HIGH):
+    """Verfijn de door choose_mesh gekozen mesh met `factor` en vergelijk R en L bij frequentie f"""
+    for name, v in cases:
+        geo = {"w": W, "t": T, "h": H}
+        geo[name] = v
+        nx, ny, *_ = choose_mesh(geo["w"], geo["t"], geo["h"], f)
+        out = []
+        for a, b in ((nx, ny), (round(nx * factor), round(ny * factor))):
+            t0 = time.time()
+            res, _ = compute_rl(geo["w"], geo["t"], geo["h"], [f], nx=a, ny=b)
+            out.append((a, b, res.R[0], res.L[0], time.time() - t0))
+        (a0, b0, R0, L0, t_0), (a1, b1, R1, L1, t_1) = out
+        print(f"{name}={v:g} | {a0}x{b0} -> {a1}x{b1} | R {R0:.1f} -> {R1:.1f} ({abs(R1 - R0) / R1:.2%}) | "
+              f"L {L0 * 1e9:.2f} -> {L1 * 1e9:.2f} ({abs(L1 - L0) / L1:.2%}) | {t_0:.0f} s + {t_1:.0f} s")
+
+def square_mesh_check(freq=1e11, meshes=((24, 16), (24, 12), (32, 16), (30, 15), (30, 18), (40, 20))):
+    """
+    Test of cellen met nx/ny ~ w/t (= 2) beter zijn dan de huidige verhouding (1,5)
+    R, L, rekentijd en cellen in delta bij één frequentie (standaard 100 GHz)
+    """
+    d = skin_depth(freq)
+    for nx, ny in meshes:
+        t0 = time.time()
+        res, mesh = compute_rl(W, T, H, [freq], nx=nx, ny=ny)
+        dt = time.time() - t0
+        c_x, c_y = cells_in_delta(mesh, d)
+        print(f"nx={nx:2d} ny={ny:2d} nx/ny={nx / ny:4.2f} N={nx * ny:4d} | "
+              f"R={res.R[0]:8.1f} Ohm/m | L={res.L[0] * 1e9:7.2f} nH/m | "
+              f"cellen in delta {c_x}/{c_y} | {dt:.1f} s")
+
+        
 if __name__ == "__main__":
     # Een geschikt rooster vinden
     mesh_check()
@@ -273,3 +347,7 @@ if __name__ == "__main__":
     # Geometriesweep: R, L en J bij elke geometrie
     out = geometry_sweep()
     plot_geometry_sweep(out)
+    # Optionele extra checks, los uit te voeren:
+    # current_density_geometry()
+    # refinement_check()
+    # square_mesh_check()
