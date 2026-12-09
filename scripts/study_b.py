@@ -8,6 +8,7 @@ from src.solver import compute_rl,assemble_inductance_matrix, solve_rl
 from src.geometry import make_mesh, UM
 from src.physics import r_dc, skin_depth, freq_for_depth
 from src.plotting import plot_current_density
+from src.reference import l_external_reference
 from matplotlib.ticker import ScalarFormatter, NullFormatter
 from matplotlib.colors import LogNorm
 from matplotlib.ticker import ScalarFormatter, NullFormatter, FuncFormatter
@@ -16,8 +17,8 @@ from matplotlib.ticker import ScalarFormatter, NullFormatter, FuncFormatter
 W, T, H = 4.0, 2.0, 3.0
 
 # -----MeshCheck-----
-# Gekozen meshwaarden 
-NX, NY = 24, 16  
+# Gekozen meshwaarden, ervoor stond hier 24,16. nieuwe waarden uit conv study
+NX, NY = 30, 18 
 
 # -----Frequentiesweep-----
 # Frequentiebereik voor sweep in Hz
@@ -38,7 +39,7 @@ MIN_CELLS = 3
 # Geometrieën voor de J-kaarten: uiterste waarden + referentie per parameter
 J_GEO = {"w": (1.0, 4.0, 10.0), "t": (1.0, 2.0, 10.0), "h": (1.0, 3.0, 10.0)}
 
-def mesh_check(freqs=(1e9, 1e11), meshes=((8, 6), (16, 12), (24, 16), (32, 22), (40, 28))):
+def mesh_check(freqs=(1e9, 1e11), meshes=((8, 6), (16, 12), (24, 16), (30, 18), (36, 22), (40, 28))):
     """
     Toon R en L voor steeds fijnere meshes (nx, ny) bij frequentie= 1 GHz en = 100 GHz
     Geeft indicatie over extra nauwkeurigheid in trade-off met rekentijd
@@ -53,9 +54,9 @@ def mesh_check(freqs=(1e9, 1e11), meshes=((8, 6), (16, 12), (24, 16), (32, 22), 
               f"L = {np.round(res.L * 1e9, 2)} nH/m | {dt:.2f} s")
 
 
-def skin_check(freqs=(1e9, 1e10, 1e11), nx=24, ny=16):
+def skin_check(freqs=(1e9, 1e10, 1e11), nx=NX, ny=NY):
     """
-    Toon hoeveel cellen binnen één skindiepte van de rand liggen bij meshkeuze (nx=24,ny=16)
+    Toon hoeveel cellen binnen één skindiepte van de rand liggen bij meshkeuze (nx=NX,ny=NY)
     Frequentieafhankelijk
     """
     mesh = make_mesh(W, T, H, nx=nx, ny=ny)
@@ -87,12 +88,19 @@ def freq_sweep(n_freq: int = 61):
 
 
 def plot_freq_sweep(res, path="results/b_freq.png"):
-    """R/R_DC (log-log) en L (semilogx) tegen f, met markeringen voor delta = t/2, w/2"""
+    """
+    Drie panelen tegen f: R/R_DC (log-log), L en L_int.
+    L = L_ext + L_int. L_ext (Hammerstad) is frequentie-onafhankelijk; L_int is het
+    deel dat uit het veld in het koper komt en daalt met de frequentie.
+    """
     R_norm = res.R / r_dc(W, T)
-    fig, (ax_R, ax_L) = plt.subplots(1, 2, figsize=(11, 4))
+    L_ext = l_external_reference(W * UM, H * UM, T * UM)
+    L_int = res.L - L_ext
+
+    fig, (ax_R, ax_L, ax_I) = plt.subplots(1, 3, figsize=(15, 4))
 
     ax_R.loglog(res.freqs, R_norm, label="R / R_DC")
-    # hulplijn met helling 1/2 (skineffect: R ~ sqrt(f)), door het laatste punt
+    # hulplijn met helling 1/2 (skin-effect: R ~ sqrt(f)), door het laatste punt
     f_guide = res.freqs[res.freqs >= 1e10]
     ax_R.loglog(f_guide, R_norm[-1] * np.sqrt(f_guide / res.freqs[-1]),
                 color="tab:red", linewidth=1, label=r"helling 1/2 ($\propto\sqrt{f}$)")
@@ -102,8 +110,13 @@ def plot_freq_sweep(res, path="results/b_freq.png"):
     ax_R.yaxis.set_major_formatter(ScalarFormatter())
     ax_R.yaxis.set_minor_formatter(NullFormatter())
 
-    ax_L.semilogx(res.freqs, res.L * 1e9)
+    ax_L.semilogx(res.freqs, res.L * 1e9, "o-", label="L (oplosser)")
+    ax_L.axhline(L_ext * 1e9, ls=":", color="k", linewidth=1, label=r"$L_{ext}$ (Hammerstad)")
     ax_L.set_ylabel("L [nH/m]")
+    ax_L.legend(fontsize=8)
+
+    ax_I.semilogx(res.freqs, L_int * 1e9, "o-")
+    ax_I.set_ylabel(r"$L_{int} = L - L_{ext}$ [nH/m]")
 
     # Markeringen bij de frequenties waar delta = t/2 (y-richting) en delta = w/2 (x-richting).
     # Het veld komt van alle vier de zijden binnen, het midden is
@@ -112,13 +125,12 @@ def plot_freq_sweep(res, path="results/b_freq.png"):
     # Geleidelijke overgang, geen scherpe grens
     markers = [(r"$\delta = t/2$", T * UM / 2, "--"),
                (r"$\delta = w/2$", W * UM / 2, "-.")]
-    for ax in (ax_R, ax_L):
+    for ax in (ax_R, ax_L, ax_I):
         ax.set_xlabel("f [Hz]")
         ax.grid(True, which="both", alpha=0.3)
         for label, depth, style in markers:
-            ax.axvline(freq_for_depth(depth), color="gray", linestyle=style,
-                       label=label if ax is ax_R else None)
-            
+            ax.axvline(freq_for_depth(depth), color="gray", linestyle=style, label=label if ax is ax_R else None)
+
     ax_R.legend(loc="upper left", fontsize=8)
 
     Path(path).parent.mkdir(exist_ok=True)
@@ -182,7 +194,7 @@ def choose_mesh(w, t, h, f, min_cells=MIN_CELLS, start=(NX, NY), step=4, max_n=1
 
 
 def geometry_sweep(values=GEO_VALUES, f_low=F_LOW, f_high=F_HIGH):
-    """R en L bij f_low en f_high voor w, t en h apart gevarieerd"""
+    """R, L en J bij f_low en f_high, met w, t en h om beurt gevarieerd"""
     out = {}
     for name in ("w", "t", "h"):
         rows = []
@@ -193,27 +205,29 @@ def geometry_sweep(values=GEO_VALUES, f_low=F_LOW, f_high=F_HIGH):
             t0 = time.time()
             mesh = make_mesh(geo["w"], geo["t"], geo["h"], nx=nx, ny=ny)
             res = solve_rl(mesh, assemble_inductance_matrix(mesh), [f_low, f_high])
-            rows.append(dict(v=v, R=res.R, L=res.L, nx=nx, ny=ny, n=mesh.n_cells,
-                             c_x=c_x, c_y=c_y, ok=ok, t=time.time() - t0, geo=dict(geo)))
+            # stroomconcentratie bij f_high: max|J| gedeeld door J_DC = I / (w t)
+            J_dc = 1.0 / (geo["w"] * UM * geo["t"] * UM)
+            jpeak = np.abs(res.J[1]).max() / J_dc
+            rows.append(dict(v=v, R=res.R, L=res.L, nx=nx, ny=ny, n=mesh.n_cells, c_x=c_x, c_y=c_y, ok=ok, t=time.time() - t0, geo=dict(geo), jpeak=jpeak))
         out[name] = rows
         print(f"\n--- {name} varieert (andere: w={W}, t={T}, h={H} um) ---")
         print(f"{name:>5} | mesh   N | cellen in delta | R_low   R_high [Ohm/m] | "
-              f"R_high/R_DC | L_low  L_high [nH/m] | tijd")
+              f"R_high/R_DC | L_low  L_high [nH/m] | Jmax/JDC | tijd")
         for r in rows:
             g = r["geo"]
             rdc = r_dc(g["w"], g["t"])
             flag = "" if r["ok"] else "  (!)"
             print(f"{r['v']:5.1f} | {r['nx']:2d}x{r['ny']:2d} {r['n']:4d} | {r['c_x']}/{r['c_y']}{flag} | "
                   f"{r['R'][0]:9.1f} {r['R'][1]:9.1f} | {r['R'][1] / rdc:6.2f} | "
-                  f"{r['L'][0] * 1e9:7.2f} {r['L'][1] * 1e9:7.2f} | {r['t']:.1f}s")
+                  f"{r['L'][0] * 1e9:7.2f} {r['L'][1] * 1e9:7.2f} | {r['jpeak']:8.2f} | {r['t']:.1f}s")
     return out
 
 
 def plot_geometry_sweep(out, path="results/b_geometry.png"):
-    """R en L tegen w, t en h (telkens één parameter varieert, de andere staan vast)"""
+    """R, L en Jmax/JDC tegen w, t en h (telkens één parameter varieert, de andere staan vast)"""
     lab_lo = f"{F_LOW / 1e6:g} MHz"
     lab_hi = f"{F_HIGH / 1e9:g} GHz"
-    fig, axes = plt.subplots(2, 3, figsize=(12, 6.5), constrained_layout=True)
+    fig, axes = plt.subplots(3, 3, figsize=(12, 9.5), constrained_layout=True)
     for j, name in enumerate(("w", "t", "h")):
         rows = out[name]
         v = np.array([r["v"] for r in rows])
@@ -222,6 +236,7 @@ def plot_geometry_sweep(out, path="results/b_geometry.png"):
         L_lo = np.array([r["L"][0] for r in rows]) * 1e9
         L_hi = np.array([r["L"][1] for r in rows]) * 1e9
         R_dc = np.array([r_dc(r["geo"]["w"], r["geo"]["t"]) for r in rows])
+        jpeak = np.array([r["jpeak"] for r in rows])
 
         # R: log-log voor w en t (machtswet), enkel log-x voor h (R hangt er nauwelijks van af)
         draw = axes[0, j].semilogx if name == "h" else axes[0, j].loglog
@@ -233,6 +248,10 @@ def plot_geometry_sweep(out, path="results/b_geometry.png"):
         axes[1, j].semilogx(v, L_lo, "o-")
         axes[1, j].semilogx(v, L_hi, "s-")
         axes[1, j].set_ylabel("L [nH/m]")
+
+        # stroomconcentratie bij de hoge frequentie
+        axes[2, j].plot(v, jpeak, "o-")
+        axes[2, j].set_ylabel(rf"$\max|J_z|/J_{{DC}}$ bij {lab_hi} [-]")
 
         for ax in axes[:, j]:
             ax.set_xlabel(f"{name} [µm]")
@@ -316,24 +335,19 @@ def square_mesh_check(freq=1e11, meshes=((24, 16), (24, 12), (32, 16), (30, 15),
 
         
 if __name__ == "__main__":
-    # Een geschikte mesh vinden
-    #mesh_check() 
-    # Bij deze mesh controleren dat bij gekozen frequentiesbereik
-    # de skindepth groter is dan een aantal cellen 
-    #skin_check()  
-    # Bij de gekozen mesh R(f) en I(f) bepalen over gekozen frequentiebereik
-    #res, mesh = freq_sweep() 
-    # Frequetiesweep plotten
-    #plot_freq_sweep(res)
-    # Stroomdichtheid plotten bij enkele gekozen frequenties in frequentiebereik
-    #current_density_maps()
-    # Geometriesweep uitvoeren
-    #out = geometry_sweep()
-    # Geometriesweep plotten
-    # plot_geometry_sweep(out)
-    # Stroomdichtheids geometriesweep
-    #current_density_geometry()
-    # Refinement check
-    #refinement_check()
-    # Square mesh check
-    square_mesh_check()
+    # Een geschikt rooster vinden
+    mesh_check()
+    # Controleren of er bij het gekozen rooster genoeg cellen in de skin-diepte liggen
+    skin_check()
+    # R(f), L(f) en L_int(f) over het gekozen frequentiebereik
+    res, mesh = freq_sweep()
+    plot_freq_sweep(res)
+    # Stroomdichtheid bij enkele frequenties
+    current_density_maps()
+    # Geometriesweep: R, L en J bij elke geometrie
+    out = geometry_sweep()
+    plot_geometry_sweep(out)
+    # Optionele extra checks, los uit te voeren:
+    # current_density_geometry()
+    # refinement_check()
+    # square_mesh_check()
