@@ -415,6 +415,20 @@ def current_density_geometry(f=F_HIGH, values=J_GEO, path="results/b_current_geo
     cbar.set_ticks([0.1, 0.3, 1, 3, 10, 30])
     cbar.ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
     cbar.ax.minorticks_off()
+
+    # Centreer de smalle verticale deelgrafieken (w = 1 um en t = 10 um) horizontaal in hun kolom
+    fig.canvas.draw()
+    try:
+        fig.set_layout_engine(None)
+    except AttributeError:
+        fig.set_constrained_layout(False)
+    for col in range(3):
+        widest = max(axes[:, col], key=lambda a: a.get_position().width)
+        xc = widest.get_position().x0 + 0.5 * widest.get_position().width
+        for ax in axes[:, col]:
+            pos = ax.get_position()
+            ax.set_position([xc - 0.5 * pos.width, pos.y0, pos.width, pos.height])
+
     Path(path).parent.mkdir(exist_ok=True)
     fig.savefig(path, dpi=200)
     plt.show()
