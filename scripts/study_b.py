@@ -262,10 +262,10 @@ def geometry_sweep(values=GEO_VALUES, f_low=F_LOW, f_high=F_HIGH):
     return out
 
 
-def plot_geometry_sweep(out, path="results/b_geometry.png", with_jpeak=True):
+def plot_geometry_sweep(out, path="results/b_geometry.png", with_jpeak=False):
     """
     R (boven) en L (onder) bij F_LOW en F_HIGH tegen w, t en h (telkens één parameter varieert, de andere staan vast).
-    with_jpeak=True (standaard) voegt een derde rij toe met max|J_z|/J_DC (genormeerd op J_DC = I/(wt)),
+    with_jpeak=True (niet standaard) voegt een derde rij toe met max|J_z|/J_DC (genormeerd op J_DC = I/(wt)),
     de hoekpiek is mesh-afhankelijk, de trends zijn betrouwbaar.
     """
     lab_lo = f"{F_LOW / 1e6:g} MHz"
@@ -459,13 +459,14 @@ if __name__ == "__main__":
     # Stroomdichtheid bij enkele frequenties
     current_density_maps()
     # R en L bij 1 MHz en 100 GHz tegen w, t en h
-    #out_geo = geometry_sweep()
-    #plot_geometry_sweep(out_geo)
+    out_geo = geometry_sweep()
+    plot_geometry_sweep(out_geo)
     # R(f) en L(f) voor w, t en h om beurt gevarieerd
+    # Hebben het verslag niet gehaald wegens restrictie lengte
     #out = geometry_freq_sweep()
     #plot_geometry_freq_sweep(out)
     # Stroomdichtheid per geometrie bij F_HIGH
-    #current_density_geometry()
+    current_density_geometry()
 
     # Optionele checks, los uit te voeren:
     # mesh_check()
