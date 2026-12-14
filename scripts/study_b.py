@@ -262,10 +262,10 @@ def geometry_sweep(values=GEO_VALUES, f_low=F_LOW, f_high=F_HIGH):
     return out
 
 
-def plot_geometry_sweep(out, path="results/b_geometry.png", with_jpeak=True):
+def plot_geometry_sweep(out, path="results/b_geometry.png", with_jpeak=False):
     """
     R (boven) en L (onder) bij F_LOW en F_HIGH tegen w, t en h (telkens één parameter varieert, de andere staan vast).
-    with_jpeak=True (standaard) voegt een derde rij toe met max|J_z|/J_DC (genormeerd op J_DC = I/(wt)),
+    with_jpeak=True (niet standaard) voegt een derde rij toe met max|J_z|/J_DC (genormeerd op J_DC = I/(wt)),
     de hoekpiek is mesh-afhankelijk, de trends zijn betrouwbaar.
     """
     lab_lo = f"{F_LOW / 1e6:g} MHz"
@@ -379,9 +379,9 @@ def plot_geometry_freq_sweep(out, path="results/b_geometry_freq.png"):
 
 
 def current_density_geometry(f=F_HIGH, values=J_GEO, path="results/b_current_geometry.png"):
-    """|J_z|/J_DC bij frequentie f voor uiterste en referentiewaarden van w, t en h.
-    Mesh per geometrie via choose_mesh; vaste kleurschaal 1/30 ... 30 (log, grijs = uniform)."""
-    cases = []
+    """|J_z|/J_DC bij frequentie f voor de uiterste waarden van w, t en h (3x2, referentie in b_current.png).
+    Mesh per geometrie via choose_mesh, vaste kleurschaal 1/30 ... 30 (log, grijs = uniform)."""
+    plot_cases = []
     print(f"\n=== Stroomdichtheid per geometrie: |J|/J_DC bij {f / 1e9:g} GHz, delta = {skin_depth(f) / UM:.3f} um ===")
     print(f"{'param':>5} {'waarde':>6} | {'mesh':>7} | max/JDC  min/JDC | onder/boven")
     for name, vals in values.items():
@@ -399,22 +399,44 @@ def current_density_geometry(f=F_HIGH, values=J_GEO, path="results/b_current_geo
             top = np.sum(grid[:, -1] * a[:, -1]) / np.sum(a[:, -1])
             print(f"{name:>5} {v:6.1f} | {nx:2d}x{ny:2d}{'' if ok else '(!)'} | "
                   f"{Jn.max():8.2f} {Jn.min():8.3f} | {bottom / top:6.2f}")
-            cases.append((name, v, mesh, Jn, geo["h"]))
+            if (geo["w"], geo["t"], geo["h"]) != (W, T, H):
+                plot_cases.append((name, v, mesh, Jn, geo["h"]))
 
     lim = 30.0   # vaste schaal: extreme minima (t = 10 um) verzadigen donkerblauw
-    fig, axes = plt.subplots(3, 3, figsize=(12, 8), constrained_layout=True)
-    for ax, (name, v, mesh, Jn, h) in zip(axes.ravel(), cases):
+    fig, axes = plt.subplots(
+        3, 2, figsize=(8.4, 6.8), constrained_layout=True,
+        gridspec_kw={"height_ratios": [1, 2.1, 1]}
+    )
+    for ax, (name, v, mesh, Jn, h) in zip(axes.ravel(), plot_cases):
         pcm = ax.pcolormesh(mesh.xe / UM, (mesh.ye - h * UM) / UM,
                             Jn.reshape(mesh.nx, mesh.ny).T, shading="flat",
                             cmap="coolwarm", norm=LogNorm(vmin=1 / lim, vmax=lim))
         ax.set_aspect("equal")
-        ax.set_title(f"{name} = {v:g} µm", fontsize=9)
-        ax.set_xlabel("x [µm]")
-        ax.set_ylabel("y − h [µm]")
-    cbar = fig.colorbar(pcm, ax=axes.ravel().tolist(), label=r"$|J_z| / J_{DC}$")
+        ax.set_title(f"{name} = {v:g} µm", fontsize=11)
+        ax.set_xlabel("x [µm]", fontsize=10)
+        ax.set_ylabel("y − h [µm]", fontsize=10)
+        ax.tick_params(labelsize=9.5)
+
+    cbar = fig.colorbar(pcm, ax=axes.ravel().tolist(), shrink=0.85)
+    cbar.set_label(r"$|J_z| / J_{DC}$", fontsize=11)
     cbar.set_ticks([0.1, 0.3, 1, 3, 10, 30])
     cbar.ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
+    cbar.ax.tick_params(labelsize=9.5)
     cbar.ax.minorticks_off()
+
+    # Centreer de smalle verticale deelgrafieken (w = 1 um en t = 10 um) horizontaal in hun kolom
+    fig.canvas.draw()
+    try:
+        fig.set_layout_engine(None)
+    except AttributeError:
+        fig.set_constrained_layout(False)
+    for col in range(2):
+        widest = max(axes[:, col], key=lambda a: a.get_position().width)
+        xc = widest.get_position().x0 + 0.5 * widest.get_position().width
+        for ax in axes[:, col]:
+            pos = ax.get_position()
+            ax.set_position([xc - 0.5 * pos.width, pos.y0, pos.width, pos.height])
+
     Path(path).parent.mkdir(exist_ok=True)
     fig.savefig(path, dpi=200)
     plt.show()
@@ -454,18 +476,19 @@ def square_mesh_check(freq=1e11, meshes=((24, 16), (24, 12), (32, 16), (30, 15),
 
 if __name__ == "__main__":
     # R(f), L(f) en L_int(f) over het gekozen frequentiebereik
-    res, mesh = freq_sweep()
-    plot_freq_sweep(res)
+    #res, mesh = freq_sweep()
+    #plot_freq_sweep(res)
     # Stroomdichtheid bij enkele frequenties
-    current_density_maps()
+    #current_density_maps()
     # R en L bij 1 MHz en 100 GHz tegen w, t en h
     #out_geo = geometry_sweep()
     #plot_geometry_sweep(out_geo)
     # R(f) en L(f) voor w, t en h om beurt gevarieerd
+    # Hebben het verslag niet gehaald wegens restrictie lengte
     #out = geometry_freq_sweep()
     #plot_geometry_freq_sweep(out)
     # Stroomdichtheid per geometrie bij F_HIGH
-    #current_density_geometry()
+    current_density_geometry()
 
     # Optionele checks, los uit te voeren:
     # mesh_check()
