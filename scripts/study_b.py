@@ -476,14 +476,14 @@ def square_mesh_check(freq=1e11, meshes=((24, 16), (24, 12), (32, 16), (30, 15),
 
 if __name__ == "__main__":
     # R(f), L(f) en L_int(f) over het gekozen frequentiebereik
-    #res, mesh = freq_sweep()
-    #plot_freq_sweep(res)
+    res, mesh = freq_sweep()
+    plot_freq_sweep(res)
     # Stroomdichtheid bij enkele frequenties
-    #current_density_maps()
+    current_density_maps()
     # R en L bij 1 MHz en 100 GHz tegen w, t en h
-    #out_geo = geometry_sweep()
-    #plot_geometry_sweep(out_geo)
-    # R(f) en L(f) voor w, t en h om beurt gevarieerd
+    out_geo = geometry_sweep()
+    plot_geometry_sweep(out_geo)
+    # R(f) en L(f) voor w, t en h om de beurt gevarieerd
     # Hebben het verslag niet gehaald wegens restrictie lengte
     #out = geometry_freq_sweep()
     #plot_geometry_freq_sweep(out)
@@ -491,7 +491,7 @@ if __name__ == "__main__":
     current_density_geometry()
 
     # Optionele checks, los uit te voeren:
-    # mesh_check()
-    # skin_check()
-    # refinement_check()
-    # square_mesh_check()
+    #mesh_check()
+    #skin_check()
+    #refinement_check()
+    #square_mesh_check()
