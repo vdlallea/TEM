@@ -23,6 +23,11 @@ def solve_layered(d_um, freqs, sigma_b=SIGMA_B, bottom=True, top=False, sides=Fa
     Lbar = assemble_inductance_matrix(mesh)
     res = solve_rl(mesh, Lbar, freqs, sigma=sigma)
     return res, mesh, mask
+def solve_reference(freqs):
+    """Strip zonder laag, op hetzelfde rooster als deel (b)."""
+    mesh = make_mesh(W, T, H, nx=NX, ny=NY)
+    res = solve_rl(mesh, assemble_inductance_matrix(mesh), freqs, sigma=SIGMA_CU)
+    return res, mesh, np.zeros(mesh.n_cells, dtype=bool)
 
 def check_fallback(d_um=0.3): 
     """ Doet een validatie van de make_layered_mesh en van de solve_layered functies. 
@@ -36,16 +41,17 @@ def check_fallback(d_um=0.3):
           f"fout = {abs(res.R[0] - R_ref) / R_ref:.2e}")
 
 def check_dc_parallel(d_um=0.3):
-    """Deze functie vergelijkt het analytische bepaalde resultaat met het gesimuleerde resultaat bij een frequentie van 1000 Hz """
-    res, mesh, mask = solve_layered(d_um, [F_DC], bottom=True, top=True, sides=True)
-    A_b  = np.sum(mesh.alpha[mask])   # oppervlakte van de laag
+    """Vergelijkt de gesimuleerde weerstand bij 1 kHz met koper en laag in parallel
+    (damascene: laag onderaan en aan de zijkanten)."""
+    res, mesh, mask = solve_layered(d_um, [F_DC], bottom=True, sides=True)
+    A_b  = np.sum(mesh.alpha[mask])    # oppervlakte van de laag
     A_cu = np.sum(mesh.alpha[~mask])   # oppervlakte van het koper
     R_ana = 1/(SIGMA_CU*A_cu + SIGMA_B*A_b)  # 1 / (σ_Cu·A_Cu + σ_B·A_B)
 
     print(f"dc_parallel: R = {res.R[0]:.2f}, R_ana = {R_ana:.2f}, "
-              f"fout = {abs(res.R[0] - R_ana) / R_ana:.2e}")
+          f"fout = {abs(res.R[0] - R_ana) / R_ana:.2e}")
 
-    A_cu_exact = (W - 2*d_um) * (T - 2*d_um) * 1e-12   # µm² → m²
+    A_cu_exact = (W - 2*d_um) * (T - d_um) * 1e-12   # µm² → m²
     print(f"A_cu mesh = {A_cu:.4e}, exact = {A_cu_exact:.4e}")
 
 def zs_layered(f, d_um, sigma_b=SIGMA_B):
@@ -63,7 +69,7 @@ def check_hf(d_list=(0.02, 0.1, 0.3), f=1e11):
     for d in d_list:
         ratio_ana = zs_layered(f, d).real / Z_cu.real
         res, *_ = solve_layered(d, [f], bottom=True)
-        res0, *_ = solve_layered(d, [f], sigma_b=SIGMA_CU,bottom=True)
+        res0, *_ = solve_reference([f])
         ratio_sim = res.R[0] / res0.R[0]
         print(f"d = {d:5.2f} µm | sim: {ratio_sim:.4f} | formule: {ratio_ana:.4f}")
 import time   # bovenaan bij de andere imports
@@ -119,9 +125,9 @@ F_J = 1e11                      # Hz, frequentie voor de stroomkaarten
 
 
 def _solve_config(cfg, d_um, freqs):
-    """Los één configuratie op. 'zonder laag' = damascene-mesh met overal koper."""
+    """Los één configuratie op. 'zonder laag' = homogene koperstrip op het rooster van deel (b)."""
     if cfg is None:
-        return solve_layered(d_um, freqs, sigma_b=SIGMA_CU, bottom=True, sides=True)
+        return solve_reference(freqs)
     bottom, top, sides = cfg
     return solve_layered(d_um, freqs, bottom=bottom, top=top, sides=sides)
 
@@ -197,13 +203,13 @@ def fig_current(d_um=D_REF, f=F_J, path="results/c_current.png"):
 
 def fig_thickness(d_list=(0.01, 0.02, 0.05, 0.1, 0.2, 0.3), freqs=(F_DC, 1e10, 1e11),
                   path="results/c_thickness.png"):
-    """Extra weerstand (%) door een damascene-barrière in functie van de dikte d.
-    Per d: zelfde mesh met en zonder laag (sigma_b = sigma_Cu), zodat enkel het materiaal verschilt."""
+    """Extra weerstand (%) door een damascene-barrière in functie van de dikte d,
+    t.o.v. de homogene koperstrip op het rooster van deel (b)."""
     freqs = list(freqs)
     dR = np.empty((len(d_list), len(freqs)))
     for i, d in enumerate(d_list):
         res, *_ = solve_layered(d, freqs, bottom=True, sides=True)
-        res0, *_ = solve_layered(d, freqs, sigma_b=SIGMA_CU, bottom=True, sides=True)
+        res0, *_ = solve_reference(freqs)
         dR[i] = (res.R / res0.R - 1) * 100
 
     labels = ["DC" if f < 1e6 else f"{f / 1e9:g} GHz" for f in freqs]
@@ -237,7 +243,7 @@ def fig_liners(d_um=0.1, n_freq=16, path="results/c_liners.png"):
     """Extra weerstand (%) t.o.v. zuiver koper voor verschillende linermaterialen,
     damascene-configuratie, zelfde dikte d. Alle materialen niet-magnetisch (mu = mu0)."""
     freqs = np.logspace(6, 11, n_freq)
-    res0, *_ = solve_layered(d_um, freqs, sigma_b=SIGMA_CU, bottom=True, sides=True)
+    res0, *_ = solve_reference(freqs)
 
     print(f"\n=== Linermaterialen, damascene, d = {d_um * 1e3:.0f} nm ===")
     print(f"{'materiaal':>9} | {'sigma [S/m]':>11} | {'dR @1MHz':>9} {'dR @100GHz':>11}")
@@ -259,11 +265,11 @@ def fig_liners(d_um=0.1, n_freq=16, path="results/c_liners.png"):
 
 
 if __name__ == "__main__":
-    #check_fallback()
-    #check_dc_parallel()
-    #check_hf()
-    #check_convergence()
+    check_fallback()
+    check_dc_parallel()
+    check_hf()
+    check_convergence()
     fig_configs()
-    #fig_current()
-    #fig_thickness()
+    fig_current()
+    fig_thickness()
     fig_liners()
