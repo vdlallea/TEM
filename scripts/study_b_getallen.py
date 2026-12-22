@@ -3,7 +3,7 @@
 Berekent opnieuw de sweeps uit study_b.py (zonder te plotten) en drukt per paragraaf de getallen af die niet
 rechtstreeks uit de tabellen van study_b.py komen: P_eff, het 1D-plaatmodel, hellingen, begin van het
 skineffect, verhoudingen, enz. De tabellen van de sweeps worden daarbij nog eens afgedrukt.
-Uitvoeren: python -m scripts.study_b_getallen   (ongeveer 2 minuten)
+Uitvoeren: python -m scripts.study_b_getallen
 """
 
 import numpy as np
