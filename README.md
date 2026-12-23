@@ -3,17 +3,21 @@ Volume Integral Equation-solver voor de per-lengte-eenheid weerstand R(f) en
 inductie L(f) van een koperen microstrip-lijn.
 
 ## Installatie, werkend op python 3.12
+```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
+```
 
 ## Commando's voor de output
+```powershell
 python -m pytest -v
 python -m scripts.example
 python -m scripts.convergence
 python -m scripts.study_b
 python -m scripts.study_b_getallen > results/b_getallen.txt
 python -m scripts.study_c > results/c_getallen.txt
+```
 
 ## Deelvraag b
 `study_b.py` maakt de figuren (map `results/`). `study_b_getallen.py` drukt de afgeleide getallen af waarop de tabellen en waarden in het verslag gebaseerd zijn, het commando hierboven bewaart ze in `results/b_getallen.txt`.
