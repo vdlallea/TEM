@@ -19,6 +19,13 @@ python -m scripts.study_b_getallen > results/b_getallen.txt
 python -m scripts.study_c > results/c_getallen.txt
 ```
 
+## Deelvraag a
+De eerste drie commando's testen, demonstreren en valideren de basisoplosser voor de homogene koperen microstrip-lijn (met cosinus-clustering van het rooster en semi-analytische integratie: analytisch in x', 10-punts Gauss-Legendre in y' en q x q-kwadratuur over de waarnemingscel):
+
+- `pytest -v`: voert de geautomatiseerde tests uit die de correctheid van de solver controleren (onder meer de integratie, matrixeigenschappen en fysische limieten). De optie `-v` toont het resultaat per afzonderlijke test.
+- `example.py`: draait een voorbeeldberekening met de basisoplosser op de referentiegeometrie en toont de berekende weerstand R en inductantie L ter illustratie van de werking.
+- `convergence.py`: voert de convergentiestudie uit voor de referentiegeometrie (w = 4 µm, t = 2 µm, h = 3 µm) bij f = 10 GHz, zowel voor de kwadratuurorde als voor het rooster (van 4 x 3 tot 36 x 22 cellen). Het script drukt de waarden voor R en L, de relatieve verschillen en de rekentijden af en maakt de convergentiefiguur (`convergence.png`).
+
 ## Deelvraag b
 `study_b.py` maakt de figuren (map `results/`). `study_b_getallen.py` drukt de afgeleide getallen af waarop de tabellen en waarden in het verslag gebaseerd zijn, het commando hierboven bewaart ze in `results/b_getallen.txt`.
 De parameters staan bovenaan `study_b.py` en kunnen eenvoudig worden aangepast. Specifieke onderdelen kunnen worden uitgevoerd door ze in het `main`-blok onderaan in of uit commentaar te zetten. Alle onderdelen die nodig zijn voor de resultaten staan standaard aan.
