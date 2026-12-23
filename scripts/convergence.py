@@ -13,7 +13,7 @@ from src.solver import compute_rl
 W_UM, T_UM, H_UM = 4.0, 2.0 , 3.0
 FREQ = 10e9 
 
-MESH_SIZES = [(4, 3), (6, 4), (8, 5), (10, 6), (14, 8), (18, 10), (24, 14), (30, 18), (36, 22)]
+MESH_SIZES = [(4, 3), (6, 4), (8, 5), (10, 6), (14, 8), (18, 11), (24, 16), (30, 18), (36, 22)]
 QUAD_FIXED = 4
 QUAD_REF = 12
 MESH_FIXED = (10,6)
